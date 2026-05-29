@@ -1,4 +1,6 @@
 game_data.db
+game_data.db-shm
+game_data.db-wal
 node_modules/
 *.log
 .env

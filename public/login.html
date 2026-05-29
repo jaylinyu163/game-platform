@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🎮 欢乐游戏小镇 — 登录</title>
+  <link rel="stylesheet" href="style.css"/>
+  <style>
+    body {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; min-height: 100vh;
+      background: var(--bg);
+      background-image:
+        radial-gradient(circle at 15% 30%, rgba(255,107,107,.15) 0%, transparent 50%),
+        radial-gradient(circle at 85% 70%, rgba(78,205,196,.15) 0%, transparent 50%);
+    }
+
+    .login-wrap {
+      width: 100%; max-width: 440px; padding: 20px;
+      position: relative; z-index: 1;
+    }
+
+    .logo-header {
+      text-align: center; margin-bottom: 28px;
+    }
+    .logo-header .big-icon { font-size: 4rem; display: block; margin-bottom: 8px; }
+    .logo-header h1 {
+      font-size: 2rem; color: var(--border);
+      text-shadow: 3px 3px 0 rgba(0,0,0,.1);
+    }
+    .logo-header p { color: #888; font-size: .9rem; margin-top: 4px; }
+
+    .auth-card {
+      background: #fff;
+      border: 3px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 8px 8px 0 var(--border);
+      overflow: hidden;
+    }
+
+    /* Tab 切换 */
+    .tab-bar {
+      display: flex;
+      border-bottom: 3px solid var(--border);
+    }
+    .tab-btn {
+      flex: 1; padding: 14px;
+      font-family: var(--font); font-size: 1rem;
+      background: #f5f5f5; border: none; cursor: pointer;
+      transition: background .2s, color .2s;
+      letter-spacing: 2px;
+    }
+    .tab-btn.active {
+      background: var(--primary); color: #fff;
+      font-size: 1.05rem;
+    }
+    .tab-btn:first-child { border-right: 2px solid var(--border); }
+
+    .tab-panel { display: none; padding: 28px; }
+    .tab-panel.active { display: block; }
+
+    /* 表单 */
+    .form-group { margin-bottom: 16px; }
+    .form-group label {
+      display: block; font-size: .85rem; color: #666;
+      margin-bottom: 6px;
+    }
+    .form-input {
+      width: 100%;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-family: var(--font); font-size: 1rem;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+      box-shadow: 2px 2px 0 var(--border);
+    }
+    .form-input:focus {
+      border-color: var(--primary);
+      box-shadow: 2px 2px 0 var(--primary);
+    }
+
+    .form-hint { font-size: .75rem; color: #aaa; margin-top: 4px; }
+
+    .btn-submit {
+      width: 100%;
+      background: var(--primary); color: #fff;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: var(--font); font-size: 1.1rem;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 var(--border);
+      transition: all .15s;
+      letter-spacing: 3px;
+      margin-top: 8px;
+    }
+    .btn-submit:hover { background: #ff4444; transform: translate(-2px,-2px); box-shadow: 6px 6px 0 var(--border); }
+    .btn-submit:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--border); }
+
+    .error-box {
+      background: #ffe0e0;
+      border: 2px solid var(--primary);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: .85rem;
+      color: var(--primary);
+      margin-bottom: 12px;
+      display: none;
+    }
+    .success-box {
+      background: #e0fff0;
+      border: 2px solid var(--secondary);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: .85rem;
+      color: #00a86b;
+      margin-bottom: 12px;
+      display: none;
+    }
+
+    .divider {
+      text-align: center; color: #ccc;
+      font-size: .8rem; margin: 12px 0;
+      position: relative;
+    }
+    .divider::before, .divider::after {
+      content: ''; position: absolute;
+      top: 50%; width: 40%; height: 1px;
+      background: #eee;
+    }
+    .divider::before { left: 0; }
+    .divider::after { right: 0; }
+
+    .guest-btn {
+      width: 100%;
+      background: #f0f0f0; color: #666;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-family: var(--font); font-size: .9rem;
+      cursor: pointer;
+      box-shadow: 2px 2px 0 var(--border);
+      transition: all .15s;
+      letter-spacing: 1px;
+    }
+    .guest-btn:hover { background: #e0e0e0; }
+
+    .loading-spin {
+      display: inline-block;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { from{transform:rotate(0)} to{transform:rotate(360deg)} }
+
+    /* 密码显示切换 */
+    .pwd-wrap { position: relative; }
+    .pwd-toggle {
+      position: absolute; right: 12px; top: 50%;
+      transform: translateY(-50%);
+      cursor: pointer; font-size: 1rem; color: #aaa;
+      background: none; border: none; padding: 0;
+    }
+    .pwd-toggle:hover { color: var(--primary); }
+  </style>
+</head>
+<body>
+<div class="bg-deco">
+  <span class="deco d1">🌸</span><span class="deco d2">⭐</span>
+  <span class="deco d3">🍀</span><span class="deco d4">🌙</span>
+  <span class="deco d5">💫</span><span class="deco d6">🌈</span>
+</div>
+
+<div class="login-wrap">
+  <div class="logo-header">
+    <span class="big-icon">🏡</span>
+    <h1>欢乐游戏小镇</h1>
+    <p>消消乐 · 贪吃蛇 · 五子棋 · 围棋</p>
+  </div>
+
+  <div class="auth-card">
+    <div class="tab-bar">
+      <button class="tab-btn active" onclick="switchTab('login')">🔑 登 录</button>
+      <button class="tab-btn" onclick="switchTab('register')">📝 注 册</button>
+    </div>
+
+    <!-- 登录 Tab -->
+    <div class="tab-panel active" id="loginPanel">
+      <div class="error-box" id="loginError"></div>
+
+      <div class="form-group">
+        <label>📮 QQ 邮箱</label>
+        <input class="form-input" id="loginEmail" type="email"
+               placeholder="请输入 QQ 邮箱（xxxxx@qq.com）"
+               onkeydown="if(event.key==='Enter')doLogin()"/>
+      </div>
+
+      <div class="form-group">
+        <label>🔒 密码</label>
+        <div class="pwd-wrap">
+          <input class="form-input" id="loginPwd" type="password"
+                 placeholder="请输入密码"
+                 onkeydown="if(event.key==='Enter')doLogin()"/>
+          <button class="pwd-toggle" onclick="togglePwd('loginPwd',this)">👁</button>
+        </div>
+      </div>
+
+      <button class="btn-submit" id="loginBtn" onclick="doLogin()">
+        🚀 进入游戏
+      </button>
+
+      <div class="divider">或</div>
+      <button class="guest-btn" onclick="guestMode()">👤 游客模式（不保存排名）</button>
+    </div>
+
+    <!-- 注册 Tab -->
+    <div class="tab-panel" id="registerPanel">
+      <div class="error-box" id="regError"></div>
+      <div class="success-box" id="regSuccess"></div>
+
+      <div class="form-group">
+        <label>📮 QQ 邮箱</label>
+        <input class="form-input" id="regEmail" type="email"
+               placeholder="请输入 QQ 邮箱（xxxxx@qq.com）"/>
+        <div class="form-hint">仅支持 QQ 邮箱，用于账号唯一标识</div>
+      </div>
+
+      <div class="form-group">
+        <label>👤 游戏昵称</label>
+        <input class="form-input" id="regName" type="text"
+               maxlength="12" placeholder="2-12个字符"/>
+      </div>
+
+      <div class="form-group">
+        <label>🔒 设置密码</label>
+        <div class="pwd-wrap">
+          <input class="form-input" id="regPwd" type="password"
+                 placeholder="至少 6 位"/>
+          <button class="pwd-toggle" onclick="togglePwd('regPwd',this)">👁</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>🔒 确认密码</label>
+        <div class="pwd-wrap">
+          <input class="form-input" id="regPwd2" type="password"
+                 placeholder="再次输入密码"
+                 onkeydown="if(event.key==='Enter')doRegister()"/>
+          <button class="pwd-toggle" onclick="togglePwd('regPwd2',this)">👁</button>
+        </div>
+      </div>
+
+      <button class="btn-submit" id="regBtn" onclick="doRegister()">
+        🎉 立即注册
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', (i===0&&tab==='login')||(i===1&&tab==='register')));
+  document.getElementById('loginPanel').classList.toggle('active', tab==='login');
+  document.getElementById('registerPanel').classList.toggle('active', tab==='register');
+  clearErrors();
+}
+
+function clearErrors() {
+  ['loginError','regError','regSuccess'].forEach(id => {
+    document.getElementById(id).style.display='none';
+  });
+}
+
+function showError(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = '⚠️ ' + msg;
+  el.style.display = 'block';
+}
+
+function togglePwd(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (input.type === 'password') { input.type = 'text'; btn.textContent = '🙈'; }
+  else { input.type = 'password'; btn.textContent = '👁'; }
+}
+
+// 已登录则跳到大厅
+const existingToken = localStorage.getItem('gameToken');
+if (existingToken) {
+  fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + existingToken } })
+    .then(r => r.json())
+    .then(d => {
+      if (d.id) window.location.href = '/';
+    }).catch(() => {});
+}
+
+async function doLogin() {
+  clearErrors();
+  const email = document.getElementById('loginEmail').value.trim();
+  const pwd   = document.getElementById('loginPwd').value;
+  if (!email || !pwd) { showError('loginError','请填写邮箱和密码'); return; }
+
+  const btn = document.getElementById('loginBtn');
+  btn.innerHTML = '<span class="loading-spin">⏳</span> 登录中...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: pwd })
+    });
+    const data = await res.json();
+    if (!res.ok) { showError('loginError', data.error || '登录失败'); return; }
+
+    localStorage.setItem('gameToken', data.token);
+    localStorage.setItem('gameUser', JSON.stringify(data.user));
+    showToast('登录成功！欢迎回来 ' + data.user.username + ' 🎉');
+    setTimeout(() => window.location.href = '/', 800);
+  } catch(e) {
+    showError('loginError', '网络错误，请稍后重试');
+  } finally {
+    btn.innerHTML = '🚀 进入游戏';
+    btn.disabled = false;
+  }
+}
+
+async function doRegister() {
+  clearErrors();
+  const email = document.getElementById('regEmail').value.trim();
+  const name  = document.getElementById('regName').value.trim();
+  const pwd   = document.getElementById('regPwd').value;
+  const pwd2  = document.getElementById('regPwd2').value;
+
+  if (!email || !name || !pwd || !pwd2) { showError('regError','请填写所有字段'); return; }
+  if (pwd !== pwd2) { showError('regError','两次密码不一致'); return; }
+  if (!/^[1-9]\d{4,10}@qq\.com$/.test(email)) {
+    showError('regError','请输入有效的 QQ 邮箱（格式：xxxxx@qq.com）'); return;
+  }
+
+  const btn = document.getElementById('regBtn');
+  btn.innerHTML = '<span class="loading-spin">⏳</span> 注册中...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, username: name, password: pwd })
+    });
+    const data = await res.json();
+    if (!res.ok) { showError('regError', data.error || '注册失败'); return; }
+
+    localStorage.setItem('gameToken', data.token);
+    localStorage.setItem('gameUser', JSON.stringify(data.user));
+    const s = document.getElementById('regSuccess');
+    s.textContent = '🎉 注册成功！即将进入游戏...';
+    s.style.display = 'block';
+    setTimeout(() => window.location.href = '/', 1000);
+  } catch(e) {
+    showError('regError', '网络错误，请稍后重试');
+  } finally {
+    btn.innerHTML = '🎉 立即注册';
+    btn.disabled = false;
+  }
+}
+
+function guestMode() {
+  localStorage.removeItem('gameToken');
+  localStorage.removeItem('gameUser');
+  localStorage.setItem('guestMode', '1');
+  window.location.href = '/';
+}
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>

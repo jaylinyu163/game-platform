@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>⚫ 五子棋</title>
+  <link rel="stylesheet" href="game-common.css"/>
+</head>
+<body>
+<header class="game-header">
+  <a href="/">← 返回</a>
+  <h1>⚫ 五子棋</h1>
+  <div class="info-bar">
+    <span class="badge" id="modeTag">VS AI</span>
+    <span class="badge" id="turnBadge">轮到：黑棋</span>
+  </div>
+</header>
+
+<div class="game-wrap">
+  <div class="vs-bar" id="vsBar">
+    <div class="vs-player" id="vsP1">⚫ 黑棋（你）</div>
+    <div class="vs-sep">VS</div>
+    <div class="vs-player" id="vsP2">⚪ 白棋（AI）</div>
+  </div>
+
+  <div class="score-panel">
+    <div class="score-box"><div class="label">⚫ 黑棋胜</div><div class="val" id="blackWins">0</div></div>
+    <div class="score-box"><div class="label">⚪ 白棋胜</div><div class="val" id="whiteWins">0</div></div>
+    <div class="score-box"><div class="label">总局数</div><div class="val" id="totalGames">0</div></div>
+  </div>
+
+  <canvas id="gameCanvas" width="450" height="450"></canvas>
+
+  <div class="game-controls">
+    <button class="btn-game yellow" onclick="newGame()">🔄 新局</button>
+    <button class="btn-game red" id="undoBtn" onclick="undoMove()">↩ 悔棋</button>
+    <button class="btn-game" onclick="window.location.href='/'">🏠 大厅</button>
+  </div>
+
+  <div class="status-msg" id="statusMsg">黑棋先走，点击棋盘落子</div>
+</div>
+
+<div class="overlay" id="resultOverlay" style="display:none">
+  <div class="result-box">
+    <div class="result-icon" id="resultIcon">🏆</div>
+    <div class="result-title" id="resultTitle">黑棋获胜！</div>
+    <div class="result-sub" id="resultSub">五子连线！</div>
+    <div class="result-btns">
+      <button class="btn-game yellow" onclick="newGame()">🔄 再来一局</button>
+      <button class="btn-game" onclick="window.location.href='/'">🏠 大厅</button>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const SIZE = 15;   // 15×15
+const MARGIN = 25;
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = 450, H = 450;
+canvas.width = W; canvas.height = H;
+const STEP = (W - MARGIN*2) / (SIZE-1);
+
+const SAVE_KEY = 'gamePlatformSave';
+function loadSave(){try{return JSON.parse(localStorage.getItem(SAVE_KEY))||{};}catch{return {};}}
+function writeSave(d){const s=loadSave();Object.assign(s,d);localStorage.setItem(SAVE_KEY,JSON.stringify(s));}
+
+const opts = JSON.parse(sessionStorage.getItem('gameOpts')||'{"mode":"single"}');
+const isOnline = opts.mode==='online';
+let socket=null;
+let myColor = 1; // 1=黑, 2=白
+
+let board=[], history=[], currentColor=1, gameEnded=false;
+let bWins=loadSave().win_gomoku||0, wWins=0, total=loadSave().total_games_gomoku||0;
+
+function init(){
+  document.getElementById('blackWins').textContent=bWins;
+  document.getElementById('whiteWins').textContent=wWins;
+  document.getElementById('totalGames').textContent=total;
+
+  if(isOnline){
+    document.getElementById('modeTag').textContent='联机对战';
+    const ps=opts.players||[];
+    const myId=sessionStorage.getItem('socketId');
+    myColor = (ps[0]?.id===myId) ? 1 : 2;
+    document.getElementById('vsP1').textContent=`⚫ ${ps[0]?.name||'黑棋'}`;
+    document.getElementById('vsP2').textContent=`⚪ ${ps[1]?.name||'白棋'}`;
+    setupSocket();
+  } else {
+    document.getElementById('vsP1').textContent='⚫ 黑棋（你）';
+    document.getElementById('vsP2').textContent='⚪ 白棋（AI）';
+  }
+  newGame();
+}
+
+function setupSocket(){
+  socket=io();
+  socket.on('game_action',(data)=>{
+    if(data.type==='move'){
+      placeStone(data.row, data.col, data.color, false);
+    }
+    if(data.type==='undo_request'){
+      if(confirm(`${data.name} 请求悔棋，同意吗？`)){
+        doUndo(); doUndo();
+        socket.emit('game_action',{type:'undo_accept'});
+      }
+    }
+    if(data.type==='undo_accept'){ doUndo(); doUndo(); }
+  });
+  socket.on('game_over',(data)=>showResult(data.winner, data.msg));
+}
+
+function newGame(){
+  board=Array.from({length:SIZE},()=>new Array(SIZE).fill(0));
+  history=[];
+  currentColor=1;
+  gameEnded=false;
+  document.getElementById('resultOverlay').style.display='none';
+  updateStatus();
+  drawBoard();
+}
+
+// ── 落子 ─────────────────────────────────────────────────
+canvas.addEventListener('click',(e)=>{
+  if(gameEnded) return;
+  if(isOnline && currentColor!==myColor) return;
+
+  const rect=canvas.getBoundingClientRect();
+  const sx=(e.clientX-rect.left)*(W/rect.width);
+  const sy=(e.clientY-rect.top)*(H/rect.height);
+  const col=Math.round((sx-MARGIN)/STEP);
+  const row=Math.round((sy-MARGIN)/STEP);
+
+  if(col<0||col>=SIZE||row<0||row>=SIZE) return;
+  if(board[row][col]!==0) return;
+
+  placeStone(row, col, currentColor, true);
+});
+
+function placeStone(row, col, color, isMe){
+  board[row][col]=color;
+  history.push({row,col,color});
+  drawBoard();
+
+  if(isOnline && isMe && socket){
+    socket.emit('game_action',{type:'move',row,col,color});
+  }
+
+  const win=checkWin(row,col,color);
+  if(win){
+    gameEnded=true;
+    const winner=color===1?'⚫ 黑棋':'⚪ 白棋';
+    if(!isOnline){
+      if(color===1){ bWins++; writeSave({win_gomoku:bWins}); }
+      else wWins++;
+      total++;
+      writeSave({total_games_gomoku:total});
+      document.getElementById('blackWins').textContent=bWins;
+      document.getElementById('whiteWins').textContent=wWins;
+      document.getElementById('totalGames').textContent=total;
+    }
+    highlightWin(win);
+    showResult(winner,'五子连线！');
+    if(isOnline&&socket) socket.emit('game_over',{winner,msg:'五子连线！'});
+    return;
+  }
+
+  currentColor= color===1?2:1;
+  updateStatus();
+
+  // AI 落子（单人且轮到白棋）
+  if(!isOnline && currentColor===2 && !gameEnded){
+    setTimeout(aiMove,400);
+  }
+}
+
+// ── AI（简单威胁评分）────────────────────────────────────
+function aiMove(){
+  if(gameEnded) return;
+  const best=getBestMove(2);
+  if(best) placeStone(best.row, best.col, 2, false);
+}
+
+function getBestMove(aiColor){
+  const human=aiColor===1?2:1;
+  let best=null, bestScore=-Infinity;
+
+  for(let r=0;r<SIZE;r++){
+    for(let c=0;c<SIZE;c++){
+      if(board[r][c]!==0) continue;
+      const s=scorePos(r,c,aiColor,human);
+      if(s>bestScore){ bestScore=s; best={row:r,col:c}; }
+    }
+  }
+  // 开局放中心
+  if(!best || (history.length===0)) return {row:7,col:7};
+  return best;
+}
+
+function scorePos(r,c,ai,human){
+  let s=0;
+  board[r][c]=ai;
+  s+=evaluate(r,c,ai)*1.1;
+  board[r][c]=human;
+  s+=evaluate(r,c,human);
+  board[r][c]=0;
+  // 中心偏好
+  s+=(7-Math.abs(r-7))+(7-Math.abs(c-7));
+  return s;
+}
+
+function evaluate(r,c,color){
+  const dirs=[[1,0],[0,1],[1,1],[1,-1]];
+  let score=0;
+  for(const[dr,dc] of dirs){
+    let cnt=1, open=0;
+    for(let i=1;i<5;i++){
+      const nr=r+dr*i,nc=c+dc*i;
+      if(nr<0||nr>=SIZE||nc<0||nc>=SIZE){break;}
+      if(board[nr][nc]===color)cnt++;
+      else{if(board[nr][nc]===0)open++;break;}
+    }
+    for(let i=1;i<5;i++){
+      const nr=r-dr*i,nc=c-dc*i;
+      if(nr<0||nr>=SIZE||nc<0||nc>=SIZE){break;}
+      if(board[nr][nc]===color)cnt++;
+      else{if(board[nr][nc]===0)open++;break;}
+    }
+    if(cnt>=5)score+=100000;
+    else if(cnt===4&&open>0)score+=10000;
+    else if(cnt===3&&open>=2)score+=1000;
+    else if(cnt===3&&open===1)score+=100;
+    else if(cnt===2&&open>=2)score+=10;
+  }
+  return score;
+}
+
+// ── 胜负检测 ─────────────────────────────────────────────
+function checkWin(r,c,color){
+  const dirs=[[1,0],[0,1],[1,1],[1,-1]];
+  for(const[dr,dc] of dirs){
+    let cells=[{r,c}];
+    for(let i=1;i<5;i++){
+      const nr=r+dr*i,nc=c+dc*i;
+      if(nr<0||nr>=SIZE||nc<0||nc>=SIZE||board[nr][nc]!==color)break;
+      cells.push({r:nr,c:nc});
+    }
+    for(let i=1;i<5;i++){
+      const nr=r-dr*i,nc=c-dc*i;
+      if(nr<0||nr>=SIZE||nc<0||nc>=SIZE||board[nr][nc]!==color)break;
+      cells.push({r:nr,c:nc});
+    }
+    if(cells.length>=5) return cells;
+  }
+  return null;
+}
+
+// ── 悔棋 ─────────────────────────────────────────────────
+function undoMove(){
+  if(isOnline){
+    if(socket) socket.emit('game_action',{type:'undo_request',name:'对手'});
+    return;
+  }
+  doUndo(); doUndo(); // 撤销自己+AI的落子
+  drawBoard();
+  updateStatus();
+}
+function doUndo(){
+  if(history.length===0) return;
+  const last=history.pop();
+  board[last.row][last.col]=0;
+  currentColor=last.color;
+  gameEnded=false;
+}
+
+// ── 绘制 ─────────────────────────────────────────────────
+function drawBoard(){
+  // 木纹背景
+  ctx.fillStyle='#DCB98A';
+  ctx.fillRect(0,0,W,H);
+
+  // 纹理
+  ctx.strokeStyle='rgba(0,0,0,.03)';
+  for(let i=0;i<H;i+=4){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(W,i);ctx.stroke();}
+
+  // 线
+  ctx.strokeStyle='#8B6914'; ctx.lineWidth=1;
+  for(let i=0;i<SIZE;i++){
+    const x=MARGIN+i*STEP, y=MARGIN+i*STEP;
+    ctx.beginPath();ctx.moveTo(x,MARGIN);ctx.lineTo(x,H-MARGIN);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(MARGIN,y);ctx.lineTo(W-MARGIN,y);ctx.stroke();
+  }
+
+  // 星位
+  const stars= SIZE===15?[[3,3],[3,7],[3,11],[7,7],[11,3],[11,7],[11,11]]:[];
+  stars.forEach(([r,c])=>{
+    ctx.beginPath();
+    ctx.arc(MARGIN+c*STEP,MARGIN+r*STEP,4,0,Math.PI*2);
+    ctx.fillStyle='#8B6914'; ctx.fill();
+  });
+
+  // 棋子
+  for(let r=0;r<SIZE;r++){
+    for(let c=0;c<SIZE;c++){
+      if(board[r][c]===0) continue;
+      drawStone(r,c,board[r][c]);
+    }
+  }
+
+  // 最后一手标记
+  if(history.length>0){
+    const last=history[history.length-1];
+    ctx.strokeStyle= last.color===1?'#fff':'#000';
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.arc(MARGIN+last.col*STEP, MARGIN+last.row*STEP, STEP*0.2, 0, Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+function drawStone(r,c,color){
+  const x=MARGIN+c*STEP, y=MARGIN+r*STEP, radius=STEP*0.44;
+  const grad=ctx.createRadialGradient(x-radius*.3,y-radius*.3,radius*.1,x,y,radius);
+  if(color===1){
+    grad.addColorStop(0,'#666'); grad.addColorStop(1,'#000');
+  } else {
+    grad.addColorStop(0,'#fff'); grad.addColorStop(1,'#ccc');
+  }
+  ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2);
+  ctx.fillStyle=grad; ctx.fill();
+  ctx.strokeStyle=color===1?'#000':'#999'; ctx.lineWidth=1; ctx.stroke();
+}
+
+function highlightWin(cells){
+  cells.forEach(({r,c})=>{
+    ctx.beginPath();
+    ctx.arc(MARGIN+c*STEP,MARGIN+r*STEP,STEP*0.44,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,220,0,.5)'; ctx.fill();
+  });
+}
+
+function updateStatus(){
+  const name= currentColor===1? (isOnline&&myColor===2?'对手':'你（黑棋）') : (isOnline&&myColor===1?'对手':'白棋');
+  document.getElementById('statusMsg').textContent=`轮到 ${currentColor===1?'⚫':'⚪'} ${name} 落子`;
+  document.getElementById('turnBadge').textContent=`轮到：${currentColor===1?'黑棋':'白棋'}`;
+  const bar=document.getElementById('vsBar');
+  bar.querySelectorAll('.vs-player').forEach((el,i)=>{
+    el.classList.toggle('active', (i===0&&currentColor===1)||(i===1&&currentColor===2));
+  });
+}
+
+function showResult(winner, msg){
+  document.getElementById('resultIcon').textContent= winner.includes('黑')?'⚫':'⚪';
+  document.getElementById('resultTitle').textContent= winner+'获胜！';
+  document.getElementById('resultSub').textContent= msg;
+  document.getElementById('resultOverlay').style.display='flex';
+}
+
+init();
+</script>
+</body>
+</html>

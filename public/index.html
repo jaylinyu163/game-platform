@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🎮 欢乐游戏小镇</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+  <!-- 背景装饰 -->
+  <div class="bg-deco">
+    <span class="deco d1">🌸</span><span class="deco d2">⭐</span>
+    <span class="deco d3">🍀</span><span class="deco d4">🌙</span>
+    <span class="deco d5">💫</span><span class="deco d6">🌈</span>
+  </div>
+
+  <!-- 顶部标题 -->
+  <header class="site-header">
+    <div class="logo">
+      <span class="logo-icon">🏡</span>
+      <h1>欢乐游戏小镇</h1>
+      <span class="logo-icon">🎉</span>
+    </div>
+    <div class="header-info">
+      <div class="player-badge" id="playerBadge">
+        <span id="loginStatusIcon">👤</span>
+        <span id="playerNameDisplay">加载中...</span>
+        <button class="btn-tiny" id="editNameBtn" onclick="showNameModal()" style="display:none">✏️</button>
+      </div>
+      <div class="score-badge">
+        <span>🏆</span>
+        <span id="totalWins">0</span> 胜
+      </div>
+      <a href="/leaderboard.html" style="text-decoration:none">
+        <div class="score-badge" style="cursor:pointer;background:#FFE66D">
+          <span>📊</span> 排行榜
+        </div>
+      </a>
+      <div class="score-badge" id="authBtnWrap" style="cursor:pointer;background:#4ECDC4;color:#fff" onclick="handleAuthBtn()">
+        <span id="authBtnText">🔑 登录</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主内容区 -->
+  <main>
+    <!-- 游戏卡片区 -->
+    <section class="games-section">
+      <h2 class="section-title">✨ 选择游戏</h2>
+      <div class="games-grid">
+
+        <div class="game-card" data-game="match3" onclick="openGame('match3')">
+          <div class="card-art">🍬</div>
+          <div class="card-stars">
+            <span class="star filled">★</span><span class="star filled">★</span><span class="star filled">★</span>
+          </div>
+          <h3>消消乐</h3>
+          <p>三消消除<br/>华丽连击！</p>
+          <div class="card-tags">
+            <span class="tag">单人</span><span class="tag">双人联机</span>
+          </div>
+          <div class="card-best">最高: <strong id="best-match3">0</strong></div>
+          <button class="btn-play">开 始 游 戏</button>
+        </div>
+
+        <div class="game-card" data-game="snake" onclick="openGame('snake')">
+          <div class="card-art">🐍</div>
+          <div class="card-stars">
+            <span class="star filled">★</span><span class="star filled">★</span><span class="star">★</span>
+          </div>
+          <h3>贪吃蛇</h3>
+          <p>吃食物成长<br/>双蛇对决！</p>
+          <div class="card-tags">
+            <span class="tag">单人</span><span class="tag">双人联机</span>
+          </div>
+          <div class="card-best">最高: <strong id="best-snake">0</strong></div>
+          <button class="btn-play">开 始 游 戏</button>
+        </div>
+
+        <div class="game-card" data-game="gomoku" onclick="openGame('gomoku')">
+          <div class="card-art">⚫</div>
+          <div class="card-stars">
+            <span class="star filled">★</span><span class="star filled">★</span><span class="star filled">★</span>
+          </div>
+          <h3>五子棋</h3>
+          <p>连五子获胜<br/>斗智斗勇！</p>
+          <div class="card-tags">
+            <span class="tag">单人 VS AI</span><span class="tag">双人联机</span>
+          </div>
+          <div class="card-best">胜: <strong id="best-gomoku">0</strong></div>
+          <button class="btn-play">开 始 游 戏</button>
+        </div>
+
+        <div class="game-card" data-game="go" onclick="openGame('go')">
+          <div class="card-art">🔵</div>
+          <div class="card-stars">
+            <span class="star filled">★</span><span class="star filled">★</span><span class="star filled">★</span>
+          </div>
+          <h3>围棋</h3>
+          <p>9×9 小棋盘<br/>围地争胜！</p>
+          <div class="card-tags">
+            <span class="tag">双人联机</span>
+          </div>
+          <div class="card-best">胜: <strong id="best-go">0</strong></div>
+          <button class="btn-play">开 始 游 戏</button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 战绩榜 -->
+    <section class="stats-section">
+      <h2 class="section-title">📊 我的战绩</h2>
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-item"><span class="stat-icon">🍬</span><span class="stat-label">消消乐最高分</span><span class="stat-val" id="stat-match3">0</span></div>
+        <div class="stat-item"><span class="stat-icon">🐍</span><span class="stat-label">贪吃蛇最高分</span><span class="stat-val" id="stat-snake">0</span></div>
+        <div class="stat-item"><span class="stat-icon">⚫</span><span class="stat-label">五子棋胜场</span><span class="stat-val" id="stat-gomoku">0</span></div>
+        <div class="stat-item"><span class="stat-icon">🔵</span><span class="stat-label">围棋胜场</span><span class="stat-val" id="stat-go">0</span></div>
+        <div class="stat-item"><span class="stat-icon">🏆</span><span class="stat-label">联机总胜场</span><span class="stat-val" id="stat-online-wins">0</span></div>
+        <div class="stat-item"><span class="stat-icon">🎮</span><span class="stat-label">总游戏局数</span><span class="stat-val" id="stat-total-games">0</span></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 游戏选择模态框 -->
+  <div class="modal-overlay" id="gameModal" style="display:none">
+    <div class="modal comic-box">
+      <button class="modal-close" onclick="closeModal('gameModal')">✕</button>
+      <div class="modal-game-icon" id="modalGameIcon">🎮</div>
+      <h2 id="modalGameTitle">游戏</h2>
+      <p id="modalGameDesc" class="modal-desc"></p>
+
+      <div class="mode-buttons">
+        <button class="btn-mode btn-single" onclick="startSinglePlayer()">
+          <span>🎯</span> 单人模式
+        </button>
+        <button class="btn-mode btn-create" onclick="showOnlinePanel('create')">
+          <span>🏠</span> 创建房间
+        </button>
+        <button class="btn-mode btn-join" onclick="showOnlinePanel('join')">
+          <span>🚪</span> 加入房间
+        </button>
+      </div>
+
+      <!-- 联机面板 -->
+      <div class="online-panel" id="onlinePanel" style="display:none">
+        <div id="createPanel" style="display:none">
+          <p class="panel-hint">创建房间后，把邀请码发给好友</p>
+          <button class="btn-confirm" onclick="createRoom()">🎲 立即创建</button>
+        </div>
+        <div id="joinPanel" style="display:none">
+          <p class="panel-hint">输入好友的邀请码加入</p>
+          <input class="code-input" id="roomCodeInput" type="text" maxlength="6"
+                 placeholder="输入6位邀请码" oninput="this.value=this.value.toUpperCase()"/>
+          <button class="btn-confirm" onclick="joinRoom()">🚀 加入房间</button>
+        </div>
+
+        <!-- 等待室 -->
+        <div id="waitingRoom" style="display:none">
+          <div class="room-code-display">
+            房间码：<strong id="displayRoomCode">------</strong>
+            <button class="btn-tiny" onclick="copyRoomCode()">📋</button>
+          </div>
+          <div class="players-list" id="playersList"></div>
+          <p class="waiting-hint" id="waitingHint">⏳ 等待好友加入...</p>
+          <button class="btn-ready" id="readyBtn" onclick="toggleReady()" style="display:none">✅ 准备就绪</button>
+          <div class="chat-area" id="chatArea"></div>
+          <div class="chat-input-row">
+            <input class="chat-input" id="chatInput" placeholder="发消息给对手..." onkeydown="if(event.key==='Enter')sendChat()"/>
+            <button class="btn-tiny" onclick="sendChat()">发送</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="error-msg" id="modalError" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- 昵称设置模态框 -->
+  <div class="modal-overlay" id="nameModal" style="display:none">
+    <div class="modal comic-box" style="max-width:360px">
+      <button class="modal-close" onclick="closeModal('nameModal')">✕</button>
+      <h2>👤 设置昵称</h2>
+      <input class="code-input" id="nameInput" type="text" maxlength="12" placeholder="输入你的游戏昵称"/>
+      <button class="btn-confirm" onclick="saveName()">保存</button>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div class="toast" id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

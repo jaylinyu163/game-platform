@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🏆 排行榜 — 欢乐游戏小镇</title>
+  <link rel="stylesheet" href="style.css"/>
+  <style>
+    .lb-header {
+      background: linear-gradient(135deg, var(--primary), #ff9f43);
+      border-bottom: 3px solid var(--border);
+      padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      box-shadow: 0 4px 0 var(--border);
+    }
+    .lb-header h1 { color: #fff; font-size: 1.5rem; text-shadow: 2px 2px 0 var(--border); }
+    .lb-header .nav-btns { display: flex; gap: 8px; }
+    .lb-header a {
+      color: #fff; text-decoration: none; font-size: .9rem;
+      padding: 5px 14px; border: 2px solid rgba(255,255,255,.6);
+      border-radius: 8px; transition: background .2s;
+    }
+    .lb-header a:hover { background: rgba(0,0,0,.15); }
+
+    .lb-wrap { max-width: 860px; margin: 0 auto; padding: 24px; }
+
+    /* Tab 筛选 */
+    .lb-tabs {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .lb-tab {
+      padding: 8px 18px;
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      font-family: var(--font); font-size: .9rem;
+      background: #fff; cursor: pointer;
+      box-shadow: 2px 2px 0 var(--border);
+      transition: all .15s;
+    }
+    .lb-tab:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 var(--border); }
+    .lb-tab.active { background: var(--primary); color: #fff; }
+
+    /* 我的排名卡片 */
+    .my-rank-card {
+      background: linear-gradient(135deg, #fff9e6, #fff);
+      border: 3px solid var(--accent);
+      border-radius: 14px;
+      padding: 14px 20px;
+      margin-bottom: 20px;
+      box-shadow: 4px 4px 0 var(--border);
+      display: none;
+    }
+    .my-rank-card.show { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .my-rank-card .rank-num {
+      font-size: 2rem; color: var(--primary); min-width: 60px; text-align: center;
+    }
+    .my-rank-card .rank-info { flex: 1; }
+    .my-rank-card .rank-name { font-size: 1.1rem; }
+    .my-rank-card .rank-score { font-size: .85rem; color: #888; }
+
+    /* 排行榜表格 */
+    .lb-table {
+      background: #fff;
+      border: 3px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 6px 6px 0 var(--border);
+    }
+
+    .lb-table-header {
+      display: grid; grid-template-columns: 60px 1fr 120px 120px 120px;
+      background: var(--border); color: #fff;
+      padding: 12px 16px; font-size: .85rem;
+    }
+    .lb-table-header span { text-align: center; }
+    .lb-table-header span:nth-child(2) { text-align: left; }
+
+    .lb-row {
+      display: grid; grid-template-columns: 60px 1fr 120px 120px 120px;
+      padding: 12px 16px;
+      border-bottom: 1px solid #f0f0f0;
+      align-items: center;
+      transition: background .15s;
+      font-size: .9rem;
+    }
+    .lb-row:last-child { border-bottom: none; }
+    .lb-row:hover { background: #fafafa; }
+    .lb-row.me { background: #fff9e0; }
+    .lb-row.me:hover { background: #fff3c0; }
+    .lb-row span { text-align: center; }
+    .lb-row span:nth-child(2) { text-align: left; }
+
+    .rank-medal { font-size: 1.4rem; }
+    .rank-number { font-size: 1.1rem; color: #888; font-weight: bold; }
+
+    .username-cell { display: flex; align-items: center; gap: 8px; }
+    .avatar { width: 32px; height: 32px; border-radius: 50%;
+               background: var(--primary); color: #fff;
+               display: flex; align-items: center; justify-content: center;
+               font-size: .9rem; border: 2px solid var(--border);
+               flex-shrink: 0; }
+
+    .score-val { font-size: 1rem; color: var(--primary); font-weight: bold; }
+    .sub-val { font-size: .85rem; color: #888; }
+
+    /* 加载/空状态 */
+    .lb-loading, .lb-empty {
+      text-align: center; padding: 40px;
+      color: #aaa; font-size: 1rem;
+    }
+
+    .refresh-hint {
+      text-align: right; font-size: .75rem; color: #bbb;
+      margin-top: 8px;
+    }
+
+    @media (max-width: 600px) {
+      .lb-table-header, .lb-row {
+        grid-template-columns: 50px 1fr 80px;
+      }
+      .lb-table-header span:nth-child(4),
+      .lb-table-header span:nth-child(5),
+      .lb-row span:nth-child(4),
+      .lb-row span:nth-child(5) { display: none; }
+    }
+  </style>
+</head>
+<body>
+<header class="lb-header">
+  <h1>🏆 全服排行榜</h1>
+  <div class="nav-btns">
+    <a href="/">🏠 大厅</a>
+    <a href="#" onclick="refreshData()">🔄 刷新</a>
+  </div>
+</header>
+
+<div class="lb-wrap">
+  <!-- 我的排名 -->
+  <div class="my-rank-card" id="myRankCard">
+    <div class="rank-num" id="myRankNum">-</div>
+    <div class="rank-info">
+      <div class="rank-name" id="myRankName">-</div>
+      <div class="rank-score" id="myRankScore">-</div>
+    </div>
+  </div>
+
+  <!-- Tab 切换 -->
+  <div class="lb-tabs">
+    <button class="lb-tab active" data-game="" onclick="switchTab(this,'')">🌟 综合总榜</button>
+    <button class="lb-tab" data-game="match3" onclick="switchTab(this,'match3')">🍬 消消乐</button>
+    <button class="lb-tab" data-game="snake" onclick="switchTab(this,'snake')">🐍 贪吃蛇</button>
+    <button class="lb-tab" data-game="gomoku" onclick="switchTab(this,'gomoku')">⚫ 五子棋</button>
+    <button class="lb-tab" data-game="go" onclick="switchTab(this,'go')">🔵 围棋</button>
+  </div>
+
+  <!-- 表格 -->
+  <div class="lb-table">
+    <div class="lb-table-header">
+      <span>排名</span>
+      <span>玩家</span>
+      <span id="col3Header">综合分</span>
+      <span id="col4Header">胜场</span>
+      <span id="col5Header">注册时间</span>
+    </div>
+    <div id="lbBody">
+      <div class="lb-loading">⏳ 加载中...</div>
+    </div>
+  </div>
+  <div class="refresh-hint" id="refreshHint">自动每 30 秒刷新</div>
+</div>
+
+<script>
+const token = localStorage.getItem('gameToken');
+const user  = JSON.parse(localStorage.getItem('gameUser') || 'null');
+let currentGame = '';
+let refreshTimer = null;
+
+const GAME_LABELS = { match3:'消消乐最高分', snake:'贪吃蛇最高分', gomoku:'五子棋胜场', go:'围棋胜场' };
+const RANK_MEDALS = ['🥇','🥈','🥉'];
+
+function switchTab(btn, game) {
+  document.querySelectorAll('.lb-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentGame = game;
+  updateHeaders(game);
+  loadData(game);
+}
+
+function updateHeaders(game) {
+  if (!game) {
+    document.getElementById('col3Header').textContent = '综合分';
+    document.getElementById('col4Header').textContent = '胜场';
+    document.getElementById('col5Header').textContent = '注册时间';
+  } else {
+    document.getElementById('col3Header').textContent = GAME_LABELS[game] || '分数';
+    document.getElementById('col4Header').textContent = '胜场';
+    document.getElementById('col5Header').textContent = '注册时间';
+  }
+}
+
+async function loadData(game) {
+  const body = document.getElementById('lbBody');
+  body.innerHTML = '<div class="lb-loading">⏳ 加载中...</div>';
+
+  try {
+    const url = '/api/leaderboard' + (game ? `?game=${game}` : '');
+    const res = await fetch(url);
+    const data = await res.json();
+
+    if (!data.length) {
+      body.innerHTML = '<div class="lb-empty">暂无数据，快去游戏创造记录吧！🎮</div>';
+      return;
+    }
+
+    // 更新我的排名
+    if (user) {
+      const myEntry = data.find(r => r.id === user.id);
+      const card = document.getElementById('myRankCard');
+      if (myEntry) {
+        document.getElementById('myRankNum').textContent = myEntry.rank <= 3 ? RANK_MEDALS[myEntry.rank-1] : '#' + myEntry.rank;
+        document.getElementById('myRankName').textContent = '👤 ' + myEntry.username + '（你）';
+        if (!game) {
+          document.getElementById('myRankScore').textContent = `综合分：${myEntry.total_score} · 排名 ${myEntry.rank} / ${data.length}`;
+        } else {
+          const s = myEntry.scores?.[game] || {};
+          document.getElementById('myRankScore').textContent = `${GAME_LABELS[game]}：${s.best_score || 0}　胜场：${s.wins || 0}`;
+        }
+        card.classList.add('show');
+      } else {
+        card.classList.remove('show');
+      }
+    }
+
+    // 渲染表格
+    body.innerHTML = '';
+    data.forEach(row => {
+      const isMe = user && row.id === user.id;
+      const rankDisplay = row.rank <= 3
+        ? `<span class="rank-medal">${RANK_MEDALS[row.rank-1]}</span>`
+        : `<span class="rank-number">${row.rank}</span>`;
+
+      const avatarChar = (row.username || '?')[0].toUpperCase();
+      const avatarColor = ['#FF6B6B','#4ECDC4','#FFE66D','#A29BFE','#55EFC4','#FF9F43'][row.rank % 6];
+
+      let scoreVal, winsVal;
+      if (!game) {
+        scoreVal = `<span class="score-val">${row.total_score}</span>`;
+        const totalWins = Object.values(row.scores || {}).reduce((s, v) => s + (v.wins || 0), 0);
+        winsVal = `<span class="sub-val">${totalWins} 胜</span>`;
+      } else {
+        const s = row.scores?.[game] || { best_score: row.best_score || 0, wins: row.wins || 0 };
+        scoreVal = `<span class="score-val">${s.best_score || row.best_score || 0}</span>`;
+        winsVal = `<span class="sub-val">${s.wins || row.wins || 0} 胜</span>`;
+      }
+
+      const regDate = row.created_at ? row.created_at.slice(0,10) : '-';
+
+      const div = document.createElement('div');
+      div.className = 'lb-row' + (isMe ? ' me' : '');
+      div.innerHTML = `
+        <span>${rankDisplay}</span>
+        <span>
+          <div class="username-cell">
+            <div class="avatar" style="background:${avatarColor}">${avatarChar}</div>
+            <span>${row.username}${isMe ? ' 👈' : ''}</span>
+          </div>
+        </span>
+        <span>${scoreVal}</span>
+        <span>${winsVal}</span>
+        <span><span class="sub-val">${regDate}</span></span>
+      `;
+      body.appendChild(div);
+    });
+
+    document.getElementById('refreshHint').textContent =
+      `最后更新：${new Date().toLocaleTimeString('zh-CN')}　自动每 30 秒刷新`;
+
+  } catch(e) {
+    body.innerHTML = '<div class="lb-empty">⚠️ 加载失败，请检查网络</div>';
+  }
+}
+
+function refreshData() { loadData(currentGame); }
+
+// 自动刷新
+function startAutoRefresh() {
+  clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => loadData(currentGame), 30000);
+}
+
+// 初始化
+loadData('');
+startAutoRefresh();
+</script>
+</body>
+</html>

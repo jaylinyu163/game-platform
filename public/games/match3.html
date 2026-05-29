@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🍬 消消乐</title>
+  <link rel="stylesheet" href="game-common.css"/>
+</head>
+<body>
+<header class="game-header">
+  <a href="/">← 返回</a>
+  <h1>🍬 消消乐</h1>
+  <div class="info-bar">
+    <span class="badge" id="modeTag">单人</span>
+    <span class="badge" id="timerBadge">⏱ 60s</span>
+  </div>
+</header>
+
+<div class="game-wrap">
+  <!-- 对战信息（联机时显示） -->
+  <div class="vs-bar" id="vsBar" style="display:none">
+    <div class="vs-player active" id="vsP1">玩家1</div>
+    <div class="vs-sep">VS</div>
+    <div class="vs-player" id="vsP2">玩家2</div>
+  </div>
+
+  <!-- 分数 -->
+  <div class="score-panel">
+    <div class="score-box">
+      <div class="label">我的分数</div>
+      <div class="val" id="myScore">0</div>
+    </div>
+    <div class="score-box" id="bestBox">
+      <div class="label">最高分</div>
+      <div class="val" id="bestScore">0</div>
+    </div>
+    <div class="score-box" id="oppBox" style="display:none">
+      <div class="label">对手分数</div>
+      <div class="val" id="oppScore">0</div>
+    </div>
+    <div class="score-box">
+      <div class="label">连击</div>
+      <div class="val" id="comboVal">x1</div>
+    </div>
+  </div>
+
+  <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+  <div class="game-controls">
+    <button class="btn-game yellow" onclick="startGame()">🔄 重新开始</button>
+    <button class="btn-game" onclick="window.location.href='/'">🏠 返回大厅</button>
+  </div>
+
+  <div class="status-msg" id="statusMsg">点击相邻同色糖果进行交换！</div>
+</div>
+
+<!-- 结果弹窗 -->
+<div class="overlay" id="resultOverlay" style="display:none">
+  <div class="result-box">
+    <div class="result-icon" id="resultIcon">🎉</div>
+    <div class="result-title" id="resultTitle">游戏结束</div>
+    <div class="result-sub" id="resultSub">得分：0</div>
+    <div class="result-btns">
+      <button class="btn-game yellow" onclick="startGame()">🔄 再来一局</button>
+      <button class="btn-game" onclick="window.location.href='/'">🏠 大厅</button>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ── 游戏参数 ──────────────────────────────────────────────
+const COLS = 8, ROWS = 8;
+const CELL = 48;
+const COLORS = ['#FF6B6B','#4ECDC4','#FFE66D','#A29BFE','#55EFC4','#FF9F43'];
+const EMOJIS = ['🍬','🍭','🌟','💎','🍀','🔥'];
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = COLS * CELL;
+canvas.height = ROWS * CELL;
+
+// ── 游戏状态 ──────────────────────────────────────────────
+let grid = [], selected = null, score = 0, bestScore = 0;
+let combo = 1, timeLeft = 60, timerInterval = null;
+let gameOver = false, isOnline = false, oppScore = 0;
+let socket = null;
+
+// ── 初始化 ────────────────────────────────────────────────
+const opts = JSON.parse(sessionStorage.getItem('gameOpts') || '{"mode":"single"}');
+const SAVE_KEY = 'gamePlatformSave';
+function loadSave(){try{return JSON.parse(localStorage.getItem(SAVE_KEY))||{};}catch{return {};}}
+function writeSave(d){const s=loadSave();Object.assign(s,d);localStorage.setItem(SAVE_KEY,JSON.stringify(s));}
+
+function init() {
+  bestScore = loadSave().best_match3 || 0;
+  document.getElementById('bestScore').textContent = bestScore;
+
+  if (opts.mode === 'online') {
+    isOnline = true;
+    document.getElementById('modeTag').textContent = '联机对战';
+    document.getElementById('vsBar').style.display = 'flex';
+    document.getElementById('oppBox').style.display = 'block';
+    document.getElementById('bestBox').style.display = 'none';
+    setupSocket();
+    const ps = opts.players || [];
+    document.getElementById('vsP1').textContent = ps[0]?.name || '玩家1';
+    document.getElementById('vsP2').textContent = ps[1]?.name || '玩家2';
+  }
+  startGame();
+}
+
+function setupSocket() {
+  socket = io();
+  socket.on('game_action', (data) => {
+    if (data.type === 'score') {
+      oppScore = data.score;
+      document.getElementById('oppScore').textContent = oppScore;
+    }
+  });
+  socket.on('game_over', (data) => {
+    showResult(data);
+  });
+  // 重新加入房间
+  if (opts.roomCode) socket.emit('join_room_game', { code: opts.roomCode });
+}
+
+// ── 开始游戏 ──────────────────────────────────────────────
+function startGame() {
+  score = 0; combo = 1; gameOver = false; oppScore = 0; timeLeft = 60;
+  selected = null;
+  document.getElementById('myScore').textContent = 0;
+  document.getElementById('oppScore').textContent = 0;
+  document.getElementById('comboVal').textContent = 'x1';
+  document.getElementById('timerBadge').textContent = '⏱ 60s';
+  document.getElementById('statusMsg').textContent = '点击相邻同色糖果进行交换！';
+  document.getElementById('resultOverlay').style.display = 'none';
+
+  buildGrid();
+  clearInterval(timerInterval);
+  timerInterval = setInterval(tick, 1000);
+  render();
+}
+
+function tick() {
+  if (gameOver) return;
+  timeLeft--;
+  document.getElementById('timerBadge').textContent = `⏱ ${timeLeft}s`;
+  if (timeLeft <= 0) endGame();
+}
+
+function endGame() {
+  gameOver = true;
+  clearInterval(timerInterval);
+
+  if (!isOnline) {
+    if (score > bestScore) {
+      bestScore = score;
+      writeSave({ best_match3: bestScore });
+      document.getElementById('bestScore').textContent = bestScore;
+    }
+    const save = loadSave();
+    writeSave({ total_games: (save.total_games || 0) + 1 });
+    showResult({ win: true, myScore: score, oppScore: 0, singleMode: true });
+  } else {
+    if (socket) socket.emit('game_over', { myScore: score, oppScore });
+  }
+}
+
+function showResult(data) {
+  let icon, title, sub;
+  if (data.singleMode) {
+    icon = score >= bestScore ? '🏆' : '🎮';
+    title = score >= bestScore ? '新纪录！' : '时间到！';
+    sub = `本局得分：${score}　最高分：${bestScore}`;
+  } else {
+    const win = data.myScore >= data.oppScore;
+    icon = win ? '🏆' : '😢';
+    title = win ? '你赢了！' : '对手胜出';
+    sub = `你：${data.myScore}　对手：${data.oppScore}`;
+    if (win) writeSave({ online_wins: (loadSave().online_wins||0)+1 });
+  }
+  document.getElementById('resultIcon').textContent = icon;
+  document.getElementById('resultTitle').textContent = title;
+  document.getElementById('resultSub').textContent = sub;
+  document.getElementById('resultOverlay').style.display = 'flex';
+}
+
+// ── 网格生成 ──────────────────────────────────────────────
+function buildGrid() {
+  grid = [];
+  for (let r = 0; r < ROWS; r++) {
+    grid[r] = [];
+    for (let c = 0; c < COLS; c++) {
+      grid[r][c] = randomColor(r, c);
+    }
+  }
+  // 确保没有初始三消
+  let tries = 0;
+  while (findMatches().length > 0 && tries++ < 200) {
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++)
+        grid[r][c] = Math.floor(Math.random() * COLORS.length);
+  }
+}
+
+function randomColor(r, c) {
+  let col;
+  do { col = Math.floor(Math.random() * COLORS.length); }
+  while (
+    (c >= 2 && grid[r][c-1] === col && grid[r][c-2] === col) ||
+    (r >= 2 && grid[r-1][c] === col && grid[r-2][c] === col)
+  );
+  return col;
+}
+
+// ── 渲染 ──────────────────────────────────────────────────
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 棋盘背景格
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = c * CELL, y = r * CELL;
+      ctx.fillStyle = (r + c) % 2 === 0 ? '#FFF5E6' : '#FFE8CC';
+      ctx.fillRect(x, y, CELL, CELL);
+    }
+  }
+
+  // 糖果
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = c * CELL + CELL/2, y = r * CELL + CELL/2;
+      const col = grid[r][c];
+      if (col === -1) continue;
+
+      // 选中高亮
+      if (selected && selected.r === r && selected.c === c) {
+        ctx.strokeStyle = '#2D2D2D';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(c*CELL+3, r*CELL+3, CELL-6, CELL-6, 8);
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 圆形底
+      ctx.beginPath();
+      ctx.arc(x, y, CELL/2 - 5, 0, Math.PI*2);
+      ctx.fillStyle = COLORS[col];
+      ctx.fill();
+      ctx.strokeStyle = '#2D2D2D';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Emoji
+      ctx.font = `${CELL*0.45}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(EMOJIS[col], x, y + 1);
+    }
+  }
+
+  if (!gameOver) requestAnimationFrame(render);
+}
+
+// ── 点击处理 ──────────────────────────────────────────────
+canvas.addEventListener('click', (e) => {
+  if (gameOver) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top) * scaleY;
+  const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+
+  if (!selected) {
+    selected = { r, c };
+  } else {
+    const dr = Math.abs(selected.r - r), dc = Math.abs(selected.c - c);
+    if ((dr === 1 && dc === 0) || (dr === 0 && dc === 1)) {
+      trySwap(selected.r, selected.c, r, c);
+    }
+    selected = null;
+  }
+});
+
+function trySwap(r1, c1, r2, c2) {
+  [grid[r1][c1], grid[r2][c2]] = [grid[r2][c2], grid[r1][c1]];
+  const matches = findMatches();
+  if (matches.length === 0) {
+    // 无消除，换回
+    [grid[r1][c1], grid[r2][c2]] = [grid[r2][c2], grid[r1][c1]];
+    document.getElementById('statusMsg').textContent = '没有可消除的组合，换一个试试！';
+    combo = 1;
+  } else {
+    processMatches(matches);
+  }
+}
+
+// ── 消除逻辑 ──────────────────────────────────────────────
+function findMatches() {
+  const toRemove = new Set();
+  // 横向
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS - 2; c++) {
+      if (grid[r][c] !== -1 && grid[r][c] === grid[r][c+1] && grid[r][c] === grid[r][c+2]) {
+        toRemove.add(`${r},${c}`); toRemove.add(`${r},${c+1}`); toRemove.add(`${r},${c+2}`);
+      }
+    }
+  }
+  // 纵向
+  for (let r = 0; r < ROWS - 2; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (grid[r][c] !== -1 && grid[r][c] === grid[r+1][c] && grid[r][c] === grid[r+2][c]) {
+        toRemove.add(`${r},${c}`); toRemove.add(`${r+1},${c}`); toRemove.add(`${r+2},${c}`);
+      }
+    }
+  }
+  return [...toRemove].map(k => k.split(',').map(Number));
+}
+
+function processMatches(matches) {
+  const pts = matches.length * 10 * combo;
+  score += pts;
+  document.getElementById('myScore').textContent = score;
+  document.getElementById('comboVal').textContent = `x${combo}`;
+  combo = Math.min(combo + 1, 8);
+  document.getElementById('statusMsg').textContent = `消除 ${matches.length} 个！+${pts}分 🎉`;
+
+  // 移除
+  matches.forEach(([r, c]) => grid[r][c] = -1);
+
+  // 下落
+  for (let c = 0; c < COLS; c++) {
+    let empty = ROWS - 1;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (grid[r][c] !== -1) {
+        grid[empty][c] = grid[r][c];
+        if (empty !== r) grid[r][c] = -1;
+        empty--;
+      }
+    }
+    for (let r = empty; r >= 0; r--) {
+      grid[r][c] = Math.floor(Math.random() * COLORS.length);
+    }
+  }
+
+  // 检查连锁
+  setTimeout(() => {
+    const next = findMatches();
+    if (next.length > 0) processMatches(next);
+    else combo = 1;
+  }, 200);
+
+  // 联机同步分数
+  if (isOnline && socket) {
+    socket.emit('game_action', { type: 'score', score });
+  }
+}
+
+init();
+</script>
+</body>
+</html>
